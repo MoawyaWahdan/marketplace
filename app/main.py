@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from app.db.database import create_db_and_tables
-from app.api.routes import users, listings, auth
+from app.api.routes import users, listings, auth, chats
 from contextlib import asynccontextmanager
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
@@ -25,6 +25,7 @@ app = FastAPI(lifespan=lifespan)
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(listings.router)
+app.include_router(chats.router)
 
 app.mount("/static", StaticFiles(directory="app/static"), name="static")
 
