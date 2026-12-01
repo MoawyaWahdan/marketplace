@@ -21,15 +21,15 @@ from app.models.message import MessageDB
 from app.models.listing import ListingDB
 from app.api.deps import UserDep, SessionDep
 from app.schemas.chat import ChatPublic
-from app.schemas.message import MessagePublic
+from app.schemas.message import MessagePublic, MessageCreate
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chats", tags=["Chats"])
 
-"""
+
 @router.get(
-    "/{listing_id}/",
+    "/{listing_id}",
     response_model=int,
     summary="Get chat for a buyer for specific listing",
     description=(
@@ -50,22 +50,32 @@ def get_chat_by_listing(user: UserDep, session: SessionDep, listing_id: int):
         )
 
     return chat_id
-"""
 
 
 @router.get(
     "/",
     response_model=list[ChatPublic],
     summary="Get a list of chats that belong to the user",
-    description="Retrieve all conversations where the authenticated user is either the buyer or the listing seller",
+    description=(
+        "Retrieve a paginated list of conversations starting at index 'offset', "
+        "with up to 'limit' conversations, where the authenticated user is "
+        "either the buyer or the listing seller."
+    ),
 )
-def get_user_chats(user: UserDep, session: SessionDep):
-
+def get_user_chats(
+    user: UserDep,
+    session: SessionDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 10,
+):
     user_chats = (
         session.execute(
             select(ChatDB)
             .join(ListingDB, ChatDB.listing_id == ListingDB.id)
             .where((ChatDB.buyer_id == user.id) | (ListingDB.seller_id == user.id))
+            .order_by(ChatDB.created_at.desc())
+            .offset(offset)
+            .limit(limit)
         )
         .scalars()
         .all()
@@ -74,8 +84,25 @@ def get_user_chats(user: UserDep, session: SessionDep):
     return user_chats
 
 
+def get_chat_seller_id(session, chat_db):
+    return session.execute(
+        select(ListingDB.seller_id).where(ListingDB.id == chat_db.listing_id)
+    ).scalar_one()
+
+
+def verify_chat_user(session, user, chat_id: int):
+    chat_db = session.get(ChatDB, chat_id)
+    if not chat_db:
+        raise HTTPException(404, "chat does not exist")
+
+    seller_id = get_chat_seller_id(session, chat_db)
+
+    if user.id not in (chat_db.buyer_id, seller_id):
+        raise HTTPException(status_code=403, detail="Not authorized")
+
+
 @router.get(
-    "/messages/{chat_id}",
+    "/{chat_id}/messages",
     response_model=list[MessagePublic],
     summary="Return chat messages",
     description="Return a list of 'limit' messages belongs to chat 'chat_id' starting at index 'offset'",
@@ -88,18 +115,7 @@ def get_chat_messages(
     limit: Annotated[int, Query(ge=1, le=100)] = 10,
 ):
 
-    chat_db = session.get(ChatDB, chat_id)
-    if not chat_db:
-        raise HTTPException(404, "chat does not exist")
-
-    seller_id = session.execute(
-        select(ListingDB.seller_id)
-        .join(ChatDB, ChatDB.listing_id == ListingDB.id)
-        .where(ChatDB.id == chat_id)
-    ).scalar_one()
-
-    if user.id not in (chat_db.buyer_id, seller_id):
-        raise HTTPException(status_code=403, detail="Not authorized")
+    verify_chat_user(session, user, chat_id)
 
     messages = (
         session.execute(
@@ -114,3 +130,24 @@ def get_chat_messages(
     )
 
     return messages
+
+
+@router.post(
+    "/{chat_id}/messages",
+    response_model=MessagePublic,
+    summary="Create chat message",
+    description="Create chat message",
+)
+def create_chat_message(
+    chat_id: int, user: UserDep, session: SessionDep, message: MessageCreate
+):
+
+    verify_chat_user(session, user, chat_id)
+
+    db_message = MessageDB(**message.model_dump(), chat_id=chat_id, sender_id=user.id)
+
+    session.add(db_message)
+    session.commit()
+    session.refresh(db_message)
+
+    return db_message
