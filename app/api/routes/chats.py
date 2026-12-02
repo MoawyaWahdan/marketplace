@@ -30,26 +30,26 @@ router = APIRouter(prefix="/chats", tags=["Chats"])
 
 @router.get(
     "/{listing_id}",
-    response_model=int,
+    response_model=ChatPublic,
     summary="Get chat for a buyer for specific listing",
     description=(
-        "Retrieve the chat ID associated with the authenticated buyer (user parameter)"
+        "Retrieve the chat associated with the authenticated buyer (user parameter)"
         "and the specified listing. Returns 404 if no chat exists"
     ),
 )
 def get_chat_by_listing(user: UserDep, session: SessionDep, listing_id: int):
-    chat_id = session.execute(
-        select(ChatDB.id).where(
+    chat_db = session.execute(
+        select(ChatDB).where(
             ChatDB.listing_id == listing_id, ChatDB.buyer_id == user.id
         )
     ).scalar_one_or_none()
 
-    if chat_id is None:
+    if chat_db is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Chat not found"
         )
 
-    return chat_id
+    return chat_db
 
 
 @router.get(
@@ -136,18 +136,65 @@ def get_chat_messages(
     "/{chat_id}/messages",
     response_model=MessagePublic,
     summary="Create chat message",
-    description="Create chat message",
+    description="Create a new message in an existing conversation",
 )
 def create_chat_message(
-    chat_id: int, user: UserDep, session: SessionDep, message: MessageCreate
+    chat_id: int,
+    user: UserDep,
+    session: SessionDep,
+    message: MessageCreate,
 ):
-
     verify_chat_user(session, user, chat_id)
 
-    db_message = MessageDB(**message.model_dump(), chat_id=chat_id, sender_id=user.id)
+    db_message = MessageDB(
+        **message.model_dump(),
+        chat_id=chat_id,
+        sender_id=user.id,
+    )
 
     session.add(db_message)
     session.commit()
     session.refresh(db_message)
 
     return db_message
+
+
+@router.post(
+    "/{listing_id}",
+    response_model=ChatPublic,
+    summary="Create or retrieve chat for a listing",
+    description="Create a chat between the authenticated buyer and the listing seller, or return the existing chat",
+)
+def create_chat(
+    listing_id: int,
+    user: UserDep,
+    session: SessionDep,
+):
+    listing_db = session.get(ListingDB, listing_id)
+
+    if listing_db is None:
+        raise HTTPException(404, "Listing does not exist")
+
+    if listing_db.seller_id == user.id:
+        raise HTTPException(
+            status_code=400,
+            detail="Listing seller cannot initiate a chat with themselves",
+        )
+
+    existing_chat = session.execute(
+        select(ChatDB).where(
+            ChatDB.listing_id == listing_id,
+            ChatDB.buyer_id == user.id,
+        )
+    ).scalar_one_or_none()
+
+    if existing_chat:
+        return existing_chat
+
+    db_chat = ChatDB(listing_id=listing_id, buyer_id=user.id)
+
+    session.add(db_chat)
+    session.commit()
+    session.refresh(db_chat)
+
+    return db_chat
