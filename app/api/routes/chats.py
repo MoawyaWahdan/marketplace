@@ -1,10 +1,7 @@
 from fastapi import (
     APIRouter,
-    Depends,
     HTTPException,
     status,
-    Path,
-    UploadFile,
     Query,
 )
 
@@ -12,10 +9,9 @@ import logging
 
 
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy import and_, func, select, delete
+from sqlalchemy import select
 from typing import Annotated
 
-from app.db.database import get_session
 from app.models.chat import ChatDB
 from app.models.message import MessageDB
 from app.models.listing import ListingDB
@@ -33,8 +29,8 @@ router = APIRouter(prefix="/chats", tags=["Chats"])
     response_model=ChatPublic,
     summary="Get chat for a buyer for specific listing",
     description=(
-        "Retrieve the chat associated with the authenticated buyer (user parameter)"
-        "and the specified listing. Returns 404 if no chat exists"
+        "Retrieve the chat associated with the authenticated buyer "
+        "and the specified listing. Returns 404 if no chat exists."
     ),
 )
 def get_chat_by_listing(user: UserDep, session: SessionDep, listing_id: int):
@@ -99,6 +95,7 @@ def verify_chat_user(session, user, chat_id: int):
 
     if user.id not in (chat_db.buyer_id, seller_id):
         raise HTTPException(status_code=403, detail="Not authorized")
+    return chat_db
 
 
 @router.get(
@@ -121,7 +118,7 @@ def get_chat_messages(
         session.execute(
             select(MessageDB)
             .where(MessageDB.chat_id == chat_id)
-            .order_by(MessageDB.created_at.desc())
+            .order_by(MessageDB.created_at.desc(), MessageDB.id.desc())
             .offset(offset)
             .limit(limit)
         )
@@ -193,8 +190,23 @@ def create_chat(
 
     db_chat = ChatDB(listing_id=listing_id, buyer_id=user.id)
 
-    session.add(db_chat)
-    session.commit()
-    session.refresh(db_chat)
+    try:
+        session.add(db_chat)
+        session.commit()
+    except IntegrityError:
+        session.rollback()
 
+        existing_chat = session.execute(
+            select(ChatDB).where(
+                ChatDB.listing_id == listing_id,
+                ChatDB.buyer_id == user.id,
+            )
+        ).scalar_one_or_none()
+
+        if existing_chat:
+            return existing_chat
+
+        raise
+
+    session.refresh(db_chat)
     return db_chat
