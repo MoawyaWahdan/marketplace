@@ -4,27 +4,16 @@ from sqlalchemy import select
 from fastapi import status
 
 
-def test_create_listing(client, session):
-    # Create user
-    response = client.post(
-        "/users/",
-        json={"username": "tempe", "password": "abc", "email": "tempe@gmail.com"},
-    )
-    assert response.status_code == 200
+def test_create_listing(client, session, logged_in_user):
 
-    user = session.scalars(select(UserDB).where(UserDB.username == "tempe")).first()
-
-    # Login
-    response = client.post("/token", data={"username": "tempe", "password": "abc"})
-    assert response.status_code == 200
-
-    login_data = response.json()
-    token = login_data["access_token"]
+    user = session.scalars(
+        select(UserDB).where(UserDB.username == logged_in_user["username"])
+    ).first()
 
     # Create listing
     response = client.post(
         "/listings/",
-        headers={"Authorization": f"Bearer {token}"},
+        headers={"Authorization": f"Bearer {logged_in_user["access_token"]}"},
         json={
             "title": "6x9 rug",
             "price": 99,

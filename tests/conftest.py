@@ -6,6 +6,9 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.db.database import get_session, Base
 import logging
+from app.models.user import UserDB
+from sqlalchemy import select
+from tests.helpers import create_user, login_user
 
 logging.getLogger("sqlalchemy.engine").setLevel(logging.WARNING)
 logging.getLogger("sqlalchemy.pool").setLevel(logging.WARNING)
@@ -54,13 +57,23 @@ def clean_db():
 
 @pytest.fixture
 def user(client):
-    response = client.post(
-        "/users/",
-        json={
-            "username": "tempe",
-            "password": "abc",
-            "email": "tempe@gmail.com",
-        },
-    )
-    assert response.status_code == 200
-    return {"username": "tempe", "password": "abc", "email": "tempe@gmail.com"}
+
+    user_data = {"username": "alice", "password": "abc", "email": "alice@gmail.com"}
+
+    create_user(client, user_data)
+
+    return user_data
+
+
+@pytest.fixture
+def logged_in_user(client):
+
+    user_data = {"username": "alice", "password": "abc", "email": "alice@gmail.com"}
+
+    create_user(client, user_data)
+
+    access_token = login_user(client, user_data["username"], user_data["password"])
+
+    user_data["access_token"] = access_token
+
+    return user_data
