@@ -23,7 +23,7 @@ def test_create_listing(client, session, logged_in_user):
         },
     )
 
-    assert response.status_code == 200
+    assert response.status_code == 200, response.text
 
     listing_data = response.json()
     assert "id" in listing_data
@@ -62,7 +62,7 @@ def test_create_with_invalid_token(client, session):
         },
     )
 
-    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED, response.text
 
     listing = session.scalars(
         select(ListingDB).where(ListingDB.title == "6x9 rug")
@@ -83,7 +83,7 @@ def test_create_without_token(client, session):
         },
     )
 
-    assert response.status_code == status.HTTP_401_UNAUTHORIZED
+    assert response.status_code == status.HTTP_401_UNAUTHORIZED, response.text
     listing = session.scalars(
         select(ListingDB).where(ListingDB.title == "6x9 rug")
     ).first()

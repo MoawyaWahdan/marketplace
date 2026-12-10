@@ -35,7 +35,7 @@ def test_duplicate_username(client, session):
         },
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 409, response.text
     assert "already exists" in response.json()["detail"]
 
     db_user = session.scalars(
@@ -59,7 +59,7 @@ def test_duplicate_email(client, session):
         },
     )
 
-    assert response.status_code == 409
+    assert response.status_code == 409, response.text
     assert "already exists" in response.json()["detail"]
 
     # original user still exists
