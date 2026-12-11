@@ -65,3 +65,32 @@ def test_create_chat_duplicate(client, session):
 
     assert len(chats) == 1
     assert chats[0].id == chat_1["id"]
+
+
+def test_get_buyer_chats(client, session):
+    seller_1, listing_1, buyer, chat_1 = create_chat(client)
+    seller_2, listing_2, _, chat_2 = create_chat(client, buyer=buyer)
+    seller_3, listing_3, _, chat_3 = create_chat(client, buyer=buyer)
+
+    # Get buyer chats
+    response = client.get(
+        "/chats",
+        headers={"Authorization": f"Bearer {buyer['access_token']}"},
+    )
+
+    assert response.status_code == 200, response.text
+
+    chats_data = response.json()
+
+    assert len(chats_data) == 3
+
+    for cd in chats_data:
+        assert cd["buyer_id"] == buyer["id"]
+
+    chat_ids = {cd["id"] for cd in chats_data}
+
+    assert chat_ids == {
+        chat_1["id"],
+        chat_2["id"],
+        chat_3["id"],
+    }
