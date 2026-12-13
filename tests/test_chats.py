@@ -41,7 +41,7 @@ def test_create_chat(client, session):
 
 def test_create_chat_duplicate(client, session):
 
-    seller, listing, buyer, chat_1 = create_chat(client)
+    _, listing, buyer, chat_1 = create_chat(client)
 
     response = client.post(
         f"/chats/{listing['id']}",
@@ -67,10 +67,10 @@ def test_create_chat_duplicate(client, session):
     assert chats[0].id == chat_1["id"]
 
 
-def test_get_buyer_chats(client, session):
-    seller_1, listing_1, buyer, chat_1 = create_chat(client)
-    seller_2, listing_2, _, chat_2 = create_chat(client, buyer=buyer)
-    seller_3, listing_3, _, chat_3 = create_chat(client, buyer=buyer)
+def test_get_buyer_chats(client):
+    _, _, buyer, chat_1 = create_chat(client)
+    _, _, _, chat_2 = create_chat(client, buyer=buyer)
+    _, _, _, chat_3 = create_chat(client, buyer=buyer)
 
     # Get buyer chats
     response = client.get(
@@ -86,6 +86,40 @@ def test_get_buyer_chats(client, session):
 
     for cd in chats_data:
         assert cd["buyer_id"] == buyer["id"]
+
+    chat_ids = {cd["id"] for cd in chats_data}
+
+    assert chat_ids == {
+        chat_1["id"],
+        chat_2["id"],
+        chat_3["id"],
+    }
+
+
+def test_get_seller_chats(client):
+    seller, listing_1, _, chat_1 = create_chat(client)
+    _, listing_2, _, chat_2 = create_chat(client, seller=seller)
+    _, listing_3, _, chat_3 = create_chat(client, seller=seller)
+
+    # Get seller chats
+    response = client.get(
+        "/chats",
+        headers={"Authorization": f"Bearer {seller['access_token']}"},
+    )
+
+    assert response.status_code == 200, response.text
+
+    chats_data = response.json()
+
+    assert len(chats_data) == 3
+
+    listing_ids = {cd["listing_id"] for cd in chats_data}
+
+    assert listing_ids == {
+        listing_1["id"],
+        listing_2["id"],
+        listing_3["id"],
+    }
 
     chat_ids = {cd["id"] for cd in chats_data}
 
