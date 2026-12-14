@@ -1,21 +1,17 @@
-from app.models.user import UserDB
 from app.models.chat import ChatDB
 from sqlalchemy import select
-from fastapi import status
 from tests.helpers import create_user_and_login, create_listing, create_chat
 
 
 def test_create_chat(client, session):
     # Create seller
-    seller_data = {"username": "alice", "password": "abc", "email": "alice@gmail.com"}
-    seller_response_data = create_user_and_login(client, seller_data)
+    seller_response_data = create_user_and_login(client)
 
     # Create listing
-    listing_response_data = create_listing(client, seller_response_data["access_token"])
+    listing_response_data = create_listing(client, seller_response_data)
 
     # Create buyer
-    buyer_data = {"username": "bob", "password": "abc", "email": "bob@gmail.com"}
-    buyer_response_data = create_user_and_login(client, buyer_data)
+    buyer_response_data = create_user_and_login(client)
 
     # Buyer creates chat
     response = client.post(

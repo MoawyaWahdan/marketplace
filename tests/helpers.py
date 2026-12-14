@@ -32,8 +32,18 @@ def generate_random_string_with_spaces(min_length=5, max_length=200):
 
     return random.choice(non_space) + middle + random.choice(non_space)
 
+def generate_random_user():
+        return {
+            "username": generate_random_string(),
+            "password": generate_random_string(),
+            "email": generate_random_email(),
+        }
+    
+def create_user(client, user_data=None):
 
-def create_user(client, user_data):
+    if user_data is None:
+        user_data = generate_random_user()
+    
     response = client.post(
         "/users/",
         json={
@@ -44,7 +54,7 @@ def create_user(client, user_data):
     )
     assert response.status_code == 200, response.text
 
-    return response.json()
+    return response.json() | user_data
 
 
 def login_user(client, username, password):
@@ -56,18 +66,18 @@ def login_user(client, username, password):
     return access_token
 
 
-def create_user_and_login(client, user_data):
-    response_data = create_user(client, user_data)
-    access_token = login_user(client, user_data["username"], user_data["password"])
-    response_data["access_token"] = access_token
-    return response_data
+def create_user_and_login(client, user_data=None):
+    user = create_user(client, user_data)
+    access_token = login_user(client, user["username"], user["password"])
+    user["access_token"] = access_token
+    return user
 
 
-def create_listing(client, access_token):
+def create_listing(client, seller):
 
     response = client.post(
         "/listings/",
-        headers={"Authorization": f"Bearer {access_token}"},
+        headers={"Authorization": f"Bearer {seller["access_token"]}"},
         json={
             "title": generate_random_string_with_spaces(5, 50),
             "price": random.randint(1, 1000),
@@ -83,30 +93,24 @@ def create_listing(client, access_token):
 
 def create_chat(client, seller=None, listing=None, buyer=None):
 
-    def generate_user_data():
-        return {
-            "username": generate_random_string(),
-            "password": generate_random_string(),
-            "email": generate_random_email(),
-        }
 
     if seller is None:
         # Create seller
-        seller_data = generate_user_data()
+        seller_data = generate_random_user()
 
         seller = create_user_and_login(client, seller_data)
 
     if listing is None:
         # Create listing
         listing = (
-            create_listing(client, seller["access_token"])
+            create_listing(client, seller)
             if listing is None
             else listing
         )
 
     if buyer is None:
         # Create buyer
-        buyer_data = generate_user_data()
+        buyer_data = generate_random_user()
 
         buyer = create_user_and_login(client, buyer_data)
 
@@ -121,3 +125,17 @@ def create_chat(client, seller=None, listing=None, buyer=None):
     chat = response.json()
 
     return seller, listing, buyer, chat
+
+
+def send_message(client, user, chat_id, expected_status_code=200):
+
+    message = generate_random_string_with_spaces()
+    response = client.post(
+        f"/chats/{chat_id}/messages",
+        headers={"Authorization": f"Bearer {user['access_token']}"},
+        json={"content": message},
+    )
+
+    assert response.status_code == expected_status_code, response.text
+    return response.json()
+

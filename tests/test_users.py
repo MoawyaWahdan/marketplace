@@ -1,11 +1,11 @@
 from app.models.user import UserDB
 from sqlalchemy import select
-from tests.helpers import create_user
+from tests.helpers import create_user, generate_random_user
 
 
 def test_create_user(client, session):
 
-    user_data = {"username": "alice", "password": "abc", "email": "alice@gmail.com"}
+    user_data = generate_random_user()
 
     response_data = create_user(client, user_data)
 
@@ -22,8 +22,7 @@ def test_create_user(client, session):
 def test_duplicate_username(client, session):
 
     # user 1
-    user_data = {"username": "alice", "password": "abc", "email": "alice@gmail.com"}
-    create_user(client, user_data)
+    user_data = create_user(client)
 
     # user 2
     response = client.post(
@@ -46,8 +45,7 @@ def test_duplicate_username(client, session):
 
 
 def test_duplicate_email(client, session):
-    user_1_data = {"username": "alice", "password": "abc", "email": "alice@gmail.com"}
-    create_user(client, user_1_data)
+    user_1_data = create_user(client)
 
     user_2_username = "new_username"
     response = client.post(
