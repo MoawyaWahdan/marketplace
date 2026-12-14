@@ -11,6 +11,7 @@ pyjwt
 pwdlib[argon2]
 
 httpx
+httpx2
 email-validator
 
 pytest
