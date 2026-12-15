@@ -7,7 +7,6 @@ from tests.helpers import (
     send_message,
     create_chat,
     generate_random_string_with_spaces,
-    create_user,
     create_user_and_login,
 )
 
@@ -23,6 +22,7 @@ def test_buyer_send_message(client, session):
         json={"content": buyer_message},
     )
 
+    # verify response
     assert response.status_code == 200, response.text
 
     message_data = response.json()
@@ -30,6 +30,7 @@ def test_buyer_send_message(client, session):
     assert message_data["chat_id"] == chat["id"]
     assert message_data["sender_id"] == buyer["id"]
 
+    # verify database record
     message_db = session.scalars(
         select(MessageDB).where(MessageDB.id == message_data["id"])
     ).one()
@@ -78,6 +79,7 @@ def test_get_messages(client):
 
     messages_content = {buyer_message["content"], seller_message["content"]}
     messages_ids = {buyer_message["id"], seller_message["id"]}
+    users_ids = {buyer["id"], seller["id"]}
 
     def verify_messages(user):
         response = client.get(
@@ -92,10 +94,7 @@ def test_get_messages(client):
         assert len(messages_data) == 2
         assert {m["content"] for m in messages_data} == messages_content
         assert {m["id"] for m in messages_data} == messages_ids
-        assert {m["sender_id"] for m in messages_data} == {
-            buyer["id"],
-            seller["id"],
-        }
+        assert {m["sender_id"] for m in messages_data} == users_ids
 
     verify_messages(seller)
     verify_messages(buyer)
@@ -115,7 +114,7 @@ def test_unauthorized_user_send_message(client):
 
 
 def test_unauthorized_user_get_message(client):
-    seller, _, buyer, chat = create_chat(client)
+    _, _, _, chat = create_chat(client)
 
     unauthorized_chat_user = create_user_and_login(client)
 
@@ -149,7 +148,7 @@ def test_unauthenticated_user_send_message(client):
 
 
 def test_unauthenticated_user_get_message(client):
-    seller, _, buyer, chat = create_chat(client)
+    _, _, _, chat = create_chat(client)
 
     # no token
     response = client.get(
@@ -165,7 +164,7 @@ def test_unauthenticated_user_get_message(client):
     assert response.status_code == status.HTTP_401_UNAUTHORIZED, response.text
 
 
-def test_send_message_to_nonexist_chat(client, session):
+def test_send_message_to_nonexist_chat(client):
     seller, _, buyer, chat = create_chat(client)
 
     message = generate_random_string_with_spaces()

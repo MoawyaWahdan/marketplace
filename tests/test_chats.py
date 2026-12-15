@@ -5,18 +5,18 @@ from tests.helpers import create_user_and_login, create_listing, create_chat
 
 def test_create_chat(client, session):
     # Create seller
-    seller_response_data = create_user_and_login(client)
+    seller = create_user_and_login(client)
 
     # Create listing
-    listing_response_data = create_listing(client, seller_response_data)
+    listing_response_data = create_listing(client, seller)
 
     # Create buyer
-    buyer_response_data = create_user_and_login(client)
+    buyer = create_user_and_login(client)
 
     # Buyer creates chat
     response = client.post(
         f"/chats/{listing_response_data['id']}",
-        headers={"Authorization": f"Bearer {buyer_response_data['access_token']}"},
+        headers={"Authorization": f"Bearer {buyer['access_token']}"},
     )
 
     assert response.status_code == 200, response.text
@@ -25,14 +25,14 @@ def test_create_chat(client, session):
 
     # Verify API response
     assert chat_data["listing_id"] == listing_response_data["id"]
-    assert chat_data["buyer_id"] == buyer_response_data["id"]
+    assert chat_data["buyer_id"] == buyer["id"]
     assert chat_data["messages"] == []
 
     # Verify database record
     chat = session.scalars(select(ChatDB).where(ChatDB.id == chat_data["id"])).one()
 
     assert chat.listing_id == listing_response_data["id"]
-    assert chat.buyer_id == buyer_response_data["id"]
+    assert chat.buyer_id == buyer["id"]
 
 
 def test_create_chat_duplicate(client, session):
@@ -123,4 +123,30 @@ def test_get_seller_chats(client):
         chat_1["id"],
         chat_2["id"],
         chat_3["id"],
+    }
+
+
+def test_multiple_buyers_same_listing(client):
+    seller, listing, buyer_1, chat_1 = create_chat(client)
+    _, _, buyer_2, chat_2 = create_chat(client, seller=seller, listing=listing)
+
+    assert chat_1["id"] != chat_2["id"]
+    assert chat_1["listing_id"] == chat_2["listing_id"]
+    assert chat_1["buyer_id"] == buyer_1["id"]
+    assert chat_2["buyer_id"] == buyer_2["id"]
+
+    # Get seller chats
+    response = client.get(
+        "/chats",
+        headers={"Authorization": f"Bearer {seller['access_token']}"},
+    )
+
+    assert response.status_code == 200, response.text
+    chats_data = response.json()
+    assert len(chats_data) == 2
+    chat_ids = {cd["id"] for cd in chats_data}
+
+    assert chat_ids == {
+        chat_1["id"],
+        chat_2["id"],
     }
