@@ -39,7 +39,7 @@ def generate_random_user():
             "email": generate_random_email(),
         }
     
-def create_user(client, user_data=None):
+def create_user(client, user_data=None, expected_status_code=200):
 
     if user_data is None:
         user_data = generate_random_user()
@@ -52,9 +52,11 @@ def create_user(client, user_data=None):
             "email": user_data["email"],
         },
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code == expected_status_code, response.text
 
-    return response.json() | user_data
+    response_data = response.json()
+    response_data["password"] = user_data["password"]
+    return response_data
 
 
 def login_user(client, username, password):
@@ -91,7 +93,7 @@ def create_listing(client, seller):
     return response.json()
 
 
-def create_chat(client, seller=None, listing=None, buyer=None):
+def create_chat_setup(client, seller=None, listing=None, buyer=None):
 
 
     if seller is None:
@@ -115,27 +117,84 @@ def create_chat(client, seller=None, listing=None, buyer=None):
         buyer = create_user_and_login(client, buyer_data)
 
     # Create chat
-    response = client.post(
-        f"/chats/{listing['id']}",
-        headers={"Authorization": f"Bearer {buyer['access_token']}"},
-    )
-
-    assert response.status_code == 200, response.text
-
-    chat = response.json()
-
+    chat = create_chat(client, listing['id'], buyer['access_token'])
+ 
     return seller, listing, buyer, chat
 
 
-def send_message(client, user, chat_id, expected_status_code=200):
+def send_message(client, chat_id, user_token=None, message=None, expected_status_code=200):
 
-    message = generate_random_string_with_spaces()
+    if message is None:
+        message = generate_random_string_with_spaces()
+
+    headers = {}
+    if user_token is not None:
+        headers={"Authorization": f"Bearer {user_token}"}
     response = client.post(
         f"/chats/{chat_id}/messages",
-        headers={"Authorization": f"Bearer {user['access_token']}"},
+        headers=headers,
         json={"content": message},
     )
 
     assert response.status_code == expected_status_code, response.text
     return response.json()
 
+def get_messages(client, chat_id, user_token=None, expected_status_code=200):
+
+    headers = {}
+    if user_token is not None:
+        headers={"Authorization": f"Bearer {user_token}"}
+    response = client.get(
+        f"/chats/{chat_id}/messages",
+        headers=headers,
+    )
+
+    assert response.status_code == expected_status_code, response.text
+    return response.json()
+
+
+def create_chat(client, listing_id, user_token=None, expected_status_code=200):
+
+    headers = {}
+    if user_token is not None:
+        headers["Authorization"] = f"Bearer {user_token}"
+
+    response = client.post(
+        f"/chats/{listing_id}",
+        headers=headers,
+    )
+
+    assert response.status_code == expected_status_code, response.text
+
+    return response.json()
+
+
+def get_chat(client, listing_id, user_token=None, expected_status_code=200):
+    headers = {}
+    if user_token is not None:
+        headers["Authorization"] = f"Bearer {user_token}"
+
+    # GET specific chat: no token
+    response = client.get(
+        f"/chats/{listing_id}",
+        headers=headers,
+    )
+
+    assert response.status_code == expected_status_code, response.text
+
+    return response.json()
+
+def get_chats(client, user_token=None, expected_status_code=200):
+    headers = {}
+    if user_token is not None:
+        headers["Authorization"] = f"Bearer {user_token}"
+
+    # GET specific chat: no token
+    response = client.get(
+        "/chats",
+        headers=headers,
+    )
+
+    assert response.status_code == expected_status_code, response.text
+
+    return response.json()

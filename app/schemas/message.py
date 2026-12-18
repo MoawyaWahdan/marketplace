@@ -1,8 +1,17 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
+from typing import Annotated
+from pydantic import BaseModel, StringConstraints
 
 
 class MessageCreate(BaseModel):
-    content: str = Field(..., min_length=1, max_length=2000)
+    content: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True,
+            min_length=1,
+            max_length=2000,
+        ),
+    ]
 
 
 class MessagePublic(BaseModel):
